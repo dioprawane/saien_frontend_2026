@@ -1,15 +1,19 @@
 "use client";
 
+import type { FeatureCollection } from "geojson";
 import type { LatLngBoundsExpression, LatLngExpression } from "leaflet";
+import { useEffect, useState } from "react";
 import {
   CircleMarker,
+  GeoJSON,
   MapContainer,
   Polyline,
   Popup,
-  TileLayer,
   Tooltip,
   ZoomControl,
 } from "react-leaflet";
+
+const WORLD_GEOJSON_URL = "/geo/world-countries.json";
 
 export interface MemberLocation {
   country: string;
@@ -29,9 +33,25 @@ const WORLD_BOUNDS: LatLngBoundsExpression = [[-85, -180], [85, 180]];
 
 export default function MembersWorldMap({ locations }: MembersWorldMapProps) {
   const primaryHub = locations.find((location) => location.featured) ?? locations[0];
+  const [countries, setCountries] = useState<FeatureCollection | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(WORLD_GEOJSON_URL, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: FeatureCollection | null) => {
+        if (data) setCountries(data);
+      })
+      .catch(() => {
+        /* fond indisponible : les points restent affichés sur le fond uni */
+      });
+    return () => controller.abort();
+  }, []);
 
   return (
     <MapContainer
+      attributionControl={false}
+      style={{ background: "#e0f2fe" }}
       center={INITIAL_CENTER}
       zoom={2}
       minZoom={2}
@@ -43,10 +63,23 @@ export default function MembersWorldMap({ locations }: MembersWorldMapProps) {
       worldCopyJump
       className="h-full w-full"
     >
-      <TileLayer
-        url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-      />
+      {/*
+        Fond de carte vectoriel auto-hébergé (public/geo/world-countries.json, Natural Earth,
+        domaine public). Aucune dépendance à un fournisseur de tuiles tiers : la carte ne peut
+        plus disparaître si un service change ses conditions (ex. CARTO qui exige une clé API).
+      */}
+      {countries && (
+        <GeoJSON
+          data={countries}
+          interactive={false}
+          style={{
+            color: "#cbd5e1",
+            weight: 0.6,
+            fillColor: "#f1f5f9",
+            fillOpacity: 1,
+          }}
+        />
+      )}
 
       {primaryHub &&
         locations
