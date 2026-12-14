@@ -142,7 +142,9 @@ PS C:\Projets\saien\front> docker compose up web
 ```
 
 # Exécuter le zip 
+Toujours lancer `npm run build` puis **toutes** les commandes ci-dessous : sans la copie, le zip reprend l'ancien `deploy-runtime`.
 ```
+npm run build
 Remove-Item -Recurse -Force .\deploy-runtime -ErrorAction SilentlyContinue                       
 New-Item -ItemType Directory -Path .\deploy-runtime\.next -Force | Out-Null
 Copy-Item -Recurse -Force .\.next\standalone\* .\deploy-runtime\
@@ -151,8 +153,4 @@ Copy-Item -Recurse -Force .\public .\deploy-runtime\
 Compress-Archive -Path .\deploy-runtime\* -DestinationPath .\saien-front-runtime.zip -Force
 ```
 
-```bash
-npm install
-npm run build
-Compress-Archive -Path .\deploy-runtime\* -DestinationPath .\saien-front-runtime.zip -Force
-```
+Vérification : `Get-Content .\deploy-runtime\.next\BUILD_ID` doit être identique à `Get-Content .\.next\BUILD_ID`.
