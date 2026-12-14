@@ -20,6 +20,7 @@ import {
   type MemberProfileResponse,
 } from "@/lib/api/member";
 import { useUserSession } from "@/components/auth/UserSessionContext";
+import CountryCityFields from "@/components/forms/CountryCityFields";
 
 type MemberProfileEditorProps = {
   variant?: "member" | "admin";
@@ -76,6 +77,7 @@ const ROLE_LABELS: Record<string, string> = {
   member: "Membre",
   admin: "Administrateur",
   "super-admin": "Super administrateur",
+  "admin-event": "Admin Événements",
 };
 
 function splitFullName(fullName: string) {
@@ -540,27 +542,13 @@ export default function MemberProfileEditor({
                 />
               </label>
 
-              <label className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Ville</span>
-                <input
-                  type="text"
-                  value={form.city}
-                  onChange={handleFieldChange("city")}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                  autoComplete="address-level2"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pays</span>
-                <input
-                  type="text"
-                  value={form.country}
-                  onChange={handleFieldChange("country")}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                  autoComplete="country-name"
-                />
-              </label>
+              <CountryCityFields
+                country={form.country}
+                city={form.city}
+                onCountryChange={(country) => setForm((previous) => ({ ...previous, country }))}
+                onCityChange={(city) => setForm((previous) => ({ ...previous, city }))}
+                labelClassName="text-xs font-semibold uppercase tracking-wide text-slate-500"
+              />
 
               <label className="space-y-1 md:col-span-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Expertise</span>

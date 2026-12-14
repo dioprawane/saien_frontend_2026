@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Filter,
+  MapPin,
   MoreHorizontal,
+  Phone,
   Search,
   ShieldX,
   Trash2,
@@ -58,6 +60,87 @@ const formatDate = (isoDate: string) =>
     year: "numeric",
   }).format(new Date(isoDate));
 
+const sourceLabel: Record<string, string> = {
+  website: "Site web",
+  event: "Événement",
+  referral: "Recommandation / Parrainage",
+};
+
+const paymentMethodLabel: Record<string, string> = {
+  helloasso: "HelloAsso (carte bancaire)",
+  bank_transfer: "Virement bancaire",
+  mobile_money: "Wave",
+};
+
+const formatLocation = (registration: AdminRegistration) =>
+  [registration.city, registration.country].filter(Boolean).join(", ") || "Non renseigné";
+
+function RegistrationDetails({ registration }: { registration: AdminRegistration }) {
+  const payment = registration.paymentMethod
+    ? [
+        paymentMethodLabel[registration.paymentMethod] ?? registration.paymentMethod,
+        registration.paymentReference && `Réf. ${registration.paymentReference}`,
+        registration.paymentDate && `le ${registration.paymentDate}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "Aucun (sans carte privilèges)";
+
+  const fields: Array<{ label: string; value: React.ReactNode; wide?: boolean }> = [
+    {
+      label: "Téléphone",
+      value: registration.phone ? (
+        <a href={`tel:${registration.phone.replace(/\s+/g, "")}`} className="text-[#16A34A] hover:underline">
+          {registration.phone}
+        </a>
+      ) : (
+        "Non renseigné"
+      ),
+    },
+    { label: "Email", value: registration.email },
+    { label: "Ville", value: registration.city || "Non renseignée" },
+    { label: "Pays", value: registration.country || "Non renseigné" },
+    { label: "Fonction", value: registration.title || "Non renseignée" },
+    { label: "Domaine principal", value: registration.expertise || "Non renseigné" },
+    { label: "Source", value: sourceLabel[registration.source] ?? registration.source },
+    {
+      label: "Compte",
+      value: registration.accountMode === "existing" ? "Compte existant" : "Création automatique",
+    },
+    { label: "RGPD image", value: registration.imageConsent ? "Oui" : "Non" },
+    { label: "Paiement", value: payment },
+    {
+      label: "Parcours professionnel",
+      value: registration.professionalBackground || "Non renseigné",
+      wide: true,
+    },
+  ];
+
+  if (registration.note || registration.reviewer) {
+    fields.push({
+      label: "Décision",
+      value: [registration.reviewer, registration.reviewedAt && formatDate(registration.reviewedAt), registration.note]
+        .filter(Boolean)
+        .join(" · "),
+      wide: true,
+    });
+  }
+
+  return (
+    <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+      {fields.map((field) => (
+        <div
+          key={field.label}
+          className={`rounded-lg bg-gray-50 p-2 ${field.wide ? "sm:col-span-2 lg:col-span-4" : ""}`}
+        >
+          <dt className="text-[11px] uppercase tracking-wide text-gray-400">{field.label}</dt>
+          <dd className="mt-1 whitespace-pre-line break-words font-medium text-gray-700">{field.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export default function InscriptionsAdminPage() {
   const [registrations, setRegistrations] = useState<AdminRegistration[]>([]);
   const [isLoadingRegistrations, setIsLoadingRegistrations] = useState(true);
@@ -70,6 +153,7 @@ export default function InscriptionsAdminPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(DEFAULT_ITEMS_PER_PAGE);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const loadRegistrations = useCallback(async () => {
     setIsLoadingRegistrations(true);
@@ -79,7 +163,7 @@ export default function InscriptionsAdminPage() {
       const response = await getAdminRegistrations();
       setRegistrations(response);
     } catch (error) {
-      setRequestError(getApiErrorMessage(error, "Impossible de charger les inscriptions depuis la base de données."));
+      setRequestError(getApiErrorMessage(error, "Impossible de charger les demandes d'adhésion depuis la base de données."));
     } finally {
       setIsLoadingRegistrations(false);
     }
@@ -102,7 +186,10 @@ export default function InscriptionsAdminPage() {
         return (
           registration.fullName.toLowerCase().includes(normalizedSearch) ||
           registration.email.toLowerCase().includes(normalizedSearch) ||
-          registration.id.toLowerCase().includes(normalizedSearch)
+          registration.id.toLowerCase().includes(normalizedSearch) ||
+          (registration.phone ?? "").toLowerCase().includes(normalizedSearch) ||
+          (registration.city ?? "").toLowerCase().includes(normalizedSearch) ||
+          (registration.country ?? "").toLowerCase().includes(normalizedSearch)
         );
       })
       .sort(
@@ -172,7 +259,7 @@ export default function InscriptionsAdminPage() {
       });
       replaceRegistration(updated);
     } catch (error) {
-      setRequestError(getApiErrorMessage(error, "Impossible de mettre à jour le statut de l'inscription."));
+      setRequestError(getApiErrorMessage(error, "Impossible de mettre à jour le statut de la demande d'adhésion."));
     } finally {
       setIsMutating(false);
     }
@@ -187,7 +274,7 @@ export default function InscriptionsAdminPage() {
       setRegistrations((previous) => previous.filter((registration) => registration.id !== registrationId));
       setSelectedIds((previous) => previous.filter((id) => id !== registrationId));
     } catch (error) {
-      setRequestError(getApiErrorMessage(error, "Impossible de supprimer l'inscription."));
+      setRequestError(getApiErrorMessage(error, "Impossible de supprimer la demande d'adhésion."));
     } finally {
       setIsMutating(false);
     }
@@ -233,7 +320,7 @@ export default function InscriptionsAdminPage() {
 
   const stats = [
     {
-      label: "Inscriptions",
+      label: "Demandes",
       value: registrations.length,
       icon: Users,
       color: "text-blue-700",
@@ -281,7 +368,7 @@ export default function InscriptionsAdminPage() {
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-gray-100 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <h2 className="text-lg font-bold text-[#0A2540]">Demandes d'inscription</h2>
+            <h2 className="text-lg font-bold text-[#0A2540]">Demandes d&apos;adhésion</h2>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="relative">
@@ -293,7 +380,7 @@ export default function InscriptionsAdminPage() {
                     setSearchValue(event.target.value);
                     setPage(1);
                   }}
-                  placeholder="Rechercher nom, email, ID"
+                  placeholder="Rechercher nom, email, tél., pays"
                   className="h-10 w-full sm:w-64 rounded-lg border border-gray-200 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40"
                 />
               </div>
@@ -405,7 +492,7 @@ export default function InscriptionsAdminPage() {
         <div className="space-y-3 p-4 md:hidden">
           {isLoadingRegistrations && (
             <p className="rounded-lg border border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-              Chargement des inscriptions depuis la base de données...
+              Chargement des demandes d&apos;adhésion depuis la base de données...
             </p>
           )}
 
@@ -432,7 +519,7 @@ export default function InscriptionsAdminPage() {
 
           {!isLoadingRegistrations && pageRows.length === 0 && (
             <p className="rounded-lg border border-dashed border-gray-200 px-4 py-8 text-center text-sm text-gray-500">
-              Aucune inscription ne correspond aux filtres.
+              Aucune demande d&apos;adhésion ne correspond aux filtres.
             </p>
           )}
         </div>
@@ -463,13 +550,14 @@ export default function InscriptionsAdminPage() {
               {isLoadingRegistrations && (
                 <tr>
                   <td colSpan={9} className="px-4 py-10 text-center text-sm text-gray-500">
-                    Chargement des inscriptions depuis la base de données...
+                    Chargement des demandes d&apos;adhésion depuis la base de données...
                   </td>
                 </tr>
               )}
 
               {pageRows.map((registration) => (
-                <tr key={registration.id} className="hover:bg-gray-50 transition-colors">
+                <Fragment key={registration.id}>
+                <tr className="hover:bg-gray-50 transition-colors">
                   <td className="px-4 py-4">
                     <input
                       type="checkbox"
@@ -482,8 +570,16 @@ export default function InscriptionsAdminPage() {
                     <p className="font-semibold text-gray-900">{registration.fullName}</p>
                     <p className="text-xs text-gray-400">{registration.id}</p>
                     <p className="text-xs text-gray-400 mt-1">
-                      {registration.phone || "Téléphone non renseigné"} · {registration.city || "Ville non renseignée"}
+                      {registration.phone || "Téléphone non renseigné"} · {formatLocation(registration)}
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId((current) => (current === registration.id ? null : registration.id))}
+                      aria-expanded={expandedId === registration.id}
+                      className="mt-1 text-xs font-semibold text-[#16A34A] hover:underline"
+                    >
+                      {expandedId === registration.id ? "Masquer le dossier" : "Voir le dossier"}
+                    </button>
                   </td>
                   <td className="px-4 py-4 text-sm text-gray-600">{registration.email}</td>
                   <td className="px-4 py-4">
@@ -519,12 +615,20 @@ export default function InscriptionsAdminPage() {
                     />
                   </td>
                 </tr>
+                {expandedId === registration.id && (
+                  <tr className="bg-white">
+                    <td colSpan={9} className="px-4 pb-4">
+                      <RegistrationDetails registration={registration} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
 
               {!isLoadingRegistrations && pageRows.length === 0 && (
                 <tr>
                   <td colSpan={9} className="px-4 py-10 text-center text-sm text-gray-500">
-                    Aucune inscription ne correspond aux filtres.
+                    Aucune demande d&apos;adhésion ne correspond aux filtres.
                   </td>
                 </tr>
               )}
@@ -602,6 +706,24 @@ function MobileRegistrationCard({
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-gray-900">{registration.fullName}</p>
           <p className="truncate text-sm text-gray-600">{registration.email}</p>
+          {registration.phone ? (
+            <a
+              href={`tel:${registration.phone.replace(/\s+/g, "")}`}
+              className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-[#16A34A]"
+            >
+              <Phone size={13} aria-hidden="true" />
+              {registration.phone}
+            </a>
+          ) : (
+            <p className="mt-1 inline-flex items-center gap-1 text-sm text-gray-400">
+              <Phone size={13} aria-hidden="true" />
+              Téléphone non renseigné
+            </p>
+          )}
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
+            <MapPin size={12} aria-hidden="true" />
+            {formatLocation(registration)}
+          </p>
           <p className="mt-1 text-xs text-gray-400">{registration.id}</p>
         </div>
 
@@ -644,6 +766,16 @@ function MobileRegistrationCard({
           <p className="mt-1 font-medium text-gray-700">{formatDate(registration.submittedAt)}</p>
         </div>
       </div>
+
+      <details className="mt-3 group">
+        <summary className="cursor-pointer list-none text-xs font-semibold text-[#16A34A] [&::-webkit-details-marker]:hidden">
+          <span className="group-open:hidden">Voir le dossier complet</span>
+          <span className="hidden group-open:inline">Masquer le dossier</span>
+        </summary>
+        <div className="mt-2">
+          <RegistrationDetails registration={registration} />
+        </div>
+      </details>
     </article>
   );
 }

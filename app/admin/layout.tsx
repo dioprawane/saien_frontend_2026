@@ -13,6 +13,7 @@ import {
   Newspaper,
   Search,
   Settings,
+  Sparkles,
   User,
   UserPlus,
   Users,
@@ -37,13 +38,24 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { href: "/admin", label: "Tableau de bord", icon: LayoutDashboard },
   { href: "/admin/profil", label: "Profil", icon: User },
   { href: "/admin/membres", label: "Membres", icon: Users },
-  { href: "/admin/inscriptions", label: "Inscriptions", icon: UserPlus },
+  { href: "/admin/inscriptions", label: "Adhésions", icon: UserPlus },
   { href: "/admin/evenements", label: "Evenements", icon: Calendar },
+  { href: "/admin/summit", label: "SAIEN Summit", icon: Sparkles },
   { href: "/admin/newsletter", label: "Newsletter", icon: Mail },
   { href: "/admin/projets", label: "Projets", icon: BriefcaseBusiness },
   { href: "/admin/actualites", label: "Actualites", icon: Newspaper },
   { href: "/admin/parametres", label: "Parametres", icon: Settings },
 ];
+
+// Sections accessibles au role restreint "admin-event" (gestion des actualites, des evenements et des projets).
+const EVENT_ADMIN_NAV_ITEMS: AdminNavItem[] = [
+  { href: "/admin/evenements", label: "Evenements", icon: Calendar },
+  { href: "/admin/summit", label: "SAIEN Summit", icon: Sparkles },
+  { href: "/admin/actualites", label: "Actualites", icon: Newspaper },
+  { href: "/admin/projets", label: "Projets", icon: BriefcaseBusiness },
+];
+const EVENT_ADMIN_ALLOWED_PREFIXES = ["/admin/evenements", "/admin/summit", "/admin/actualites", "/admin/projets"];
+const EVENT_ADMIN_DEFAULT_PATH = "/admin/evenements";
 
 const formatPendingCounter = (value: number) => {
   if (value > 99) return "99+";
@@ -54,7 +66,7 @@ function AdminLayoutShell({ children }: AdminLayoutProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { summary } = useAdminContext();
-  const { isHydrated, isAuthenticated, isAdmin, session, signOut } = useUserSession();
+  const { isHydrated, isAuthenticated, isAdmin, isEventAdmin, session, signOut } = useUserSession();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [pendingFromApi, setPendingFromApi] = useState<number | null>(null);
 
@@ -84,8 +96,16 @@ function AdminLayoutShell({ children }: AdminLayoutProps) {
 
     if (!isAdmin) {
       router.replace("/espace-membre");
+      return;
     }
-  }, [isHydrated, isAuthenticated, isAdmin, router]);
+
+    if (
+      isEventAdmin &&
+      !EVENT_ADMIN_ALLOWED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+    ) {
+      router.replace(EVENT_ADMIN_DEFAULT_PATH);
+    }
+  }, [isHydrated, isAuthenticated, isAdmin, isEventAdmin, pathname, router]);
 
   useEffect(() => {
     if (!isHydrated || !isAuthenticated || !isAdmin) return;
@@ -122,11 +142,14 @@ function AdminLayoutShell({ children }: AdminLayoutProps) {
     pageTitle = "Profil";
     pageDescription = "Consultez et mettez a jour vos informations de compte.";
   } else if (pathname.startsWith("/admin/inscriptions")) {
-    pageTitle = "Gestion des Inscriptions";
-    pageDescription = "Traitement des demandes entrantes et decisions de validation.";
+    pageTitle = "Gestion des Adhésions";
+    pageDescription = "Traitement des demandes d'adhésion et décisions de validation.";
   } else if (pathname.startsWith("/admin/evenements")) {
     pageTitle = "Gestion des Evenements";
     pageDescription = "Planification, publication et suivi des capacites.";
+  } else if (pathname.startsWith("/admin/summit")) {
+    pageTitle = "SAIEN Summit";
+    pageDescription = "Programme, videos, activites avant / pendant / apres et galerie du Summit.";
   } else if (pathname.startsWith("/admin/projets")) {
     pageTitle = "Gestion des Projets";
     pageDescription = "Creation, edition, visibilite publique et suppression des projets.";
@@ -165,7 +188,11 @@ function AdminLayoutShell({ children }: AdminLayoutProps) {
       ? "Super Admin"
       : session?.role === "admin"
         ? "Admin"
-        : "Membre";
+        : session?.role === "admin-event"
+          ? "Admin Evenements"
+          : "Membre";
+
+  const navItems = isEventAdmin ? EVENT_ADMIN_NAV_ITEMS : ADMIN_NAV_ITEMS;
 
   const pendingRegistrationsCount = pendingFromApi ?? summary.pendingRegistrations;
 
@@ -208,7 +235,7 @@ function AdminLayoutShell({ children }: AdminLayoutProps) {
               </div>
 
               <nav className="p-4 space-y-1">
-                {ADMIN_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+                {navItems.map(({ href, label, icon: Icon }) => {
                   const active = isActive(href);
                   const isRegistrationsLink = href === "/admin/inscriptions";
 

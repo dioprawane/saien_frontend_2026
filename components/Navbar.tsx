@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { label: "Réseau", href: "/reseau" },
   { label: "Actualités", href: "/actualites" },
   { label: "Événements", href: "/evenements" },
+  // { label: "SAIEN Summit", href: "/summit" },
 ];
 
 export default function Navbar() {
@@ -21,7 +22,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const { session, isAuthenticated } = useUserSession();
   const dashboardHref =
-    session?.role === "admin" || session?.role === "super-admin"
+    session?.role === "admin" || session?.role === "super-admin" || session?.role === "admin-event"
       ? "/admin"
       : "/espace-membre";
 

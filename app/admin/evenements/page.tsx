@@ -18,8 +18,10 @@ import {
   Search,
   Trash2,
   Upload,
+  UserPlus,
   Users,
   Video,
+  X,
 } from "lucide-react";
 import { ApiClientError } from "@/lib/api/client";
 import {
@@ -30,12 +32,16 @@ import {
   type UpsertShowcaseEventInput,
 } from "@/lib/api/showcase";
 import type { AgendaEvent, EventTag, Intervenant } from "@/lib/events-data";
+import { formatEventDateLabel } from "@/lib/event-display";
+import RichTextEditor from "@/components/admin/RichTextEditor";
+import { isHtmlBlockEmpty } from "@/lib/rich-text";
 
 type ShowcaseStatus = "draft" | "published" | "completed" | "cancelled";
 
 type EventFormState = {
   id: string;
   date: string;
+  endDate: string;
   startTimeGmt: string;
   endTimeGmt: string;
   thematique: string;
@@ -51,6 +57,8 @@ type EventFormState = {
   objectifsText: string;
   joinLink: string;
   eventVisibility: string;
+  intervenants: Intervenant[];
+  programme: { time: string; title: string; description: string }[];
 };
 
 const ITEMS_PER_PAGE = 8;
@@ -143,6 +151,18 @@ const toDateInputValue = (eventItem: AgendaEvent) => {
   return `${year}-${month}-${day}`;
 };
 
+const toEndDateInputValue = (eventItem: AgendaEvent) => {
+  if (!eventItem.endDay || !eventItem.endMonth || !eventItem.endYear) {
+    return "";
+  }
+  const normalizedMonth = normalizeMonthKey(eventItem.endMonth);
+  const monthIndex = MONTH_INDEX_BY_KEY[normalizedMonth] ?? 0;
+  const month = String(monthIndex + 1).padStart(2, "0");
+  const day = String(Math.max(1, Number(eventItem.endDay) || 1)).padStart(2, "0");
+  const year = /^\d{4}$/.test(eventItem.endYear) ? eventItem.endYear : String(new Date().getFullYear());
+  return `${year}-${month}-${day}`;
+};
+
 const getNextLegacyId = (events: AgendaEvent[]) => {
   const maxId = events.reduce((max, eventItem) => Math.max(max, eventItem.id), 0);
   return maxId + 1;
@@ -151,6 +171,7 @@ const getNextLegacyId = (events: AgendaEvent[]) => {
 const createEmptyForm = (nextId: number): EventFormState => ({
   id: String(nextId),
   date: new Date().toISOString().slice(0, 10),
+  endDate: "",
   startTimeGmt: "10:00",
   endTimeGmt: "12:00",
   thematique: "Intelligence Artificielle",
@@ -166,6 +187,8 @@ const createEmptyForm = (nextId: number): EventFormState => ({
   objectifsText: "",
   joinLink: "",
   eventVisibility: "public",
+  intervenants: [],
+  programme: [],
 });
 
 const findExistingType = (eventItem: AgendaEvent): string => {
@@ -195,6 +218,7 @@ const eventToForm = (eventItem: AgendaEvent): EventFormState => {
   return {
     id: String(eventItem.id),
     date: toDateInputValue(eventItem),
+    endDate: toEndDateInputValue(eventItem),
     startTimeGmt: timeRange.startTimeGmt,
     endTimeGmt: timeRange.endTimeGmt,
     thematique: eventItem.thematique,
@@ -210,11 +234,12 @@ const eventToForm = (eventItem: AgendaEvent): EventFormState => {
     objectifsText: (eventItem.objectifs ?? []).join("\n"),
     joinLink: eventItem.joinLink ?? "",
     eventVisibility: eventItem.eventVisibility ?? "public",
+    intervenants: eventItem.intervenants ?? [],
+    programme: (eventItem.programme ?? []).map((p) => ({ time: p.time, title: p.title, description: p.description ?? "" })),
   };
 };
 
-const eventDateLabel = (eventItem: AgendaEvent) =>
-  `${eventItem.day} ${eventItem.month} ${eventItem.year}`;
+const eventDateLabel = (eventItem: AgendaEvent) => formatEventDateLabel(eventItem);
 
 const getEventStatus = (eventItem: AgendaEvent): ShowcaseStatus => {
   return eventItem.status ?? "draft";
@@ -415,6 +440,7 @@ export default function EvenementsAdminPage() {
     }
 
     const { day, month, year } = buildDatePartsFromInput(formState.date);
+    const endDateParts = formState.endDate ? buildDatePartsFromInput(formState.endDate) : null;
     const existingEvent = events.find((eventItem) => eventItem.id === id);
     const formatTrimmed = formState.format.trim();
     const typeTrimmed = formState.type.trim();
@@ -436,11 +462,14 @@ export default function EvenementsAdminPage() {
       day,
       month,
       year,
+      endDay: endDateParts?.day,
+      endMonth: endDateParts?.month,
+      endYear: endDateParts?.year,
       thematique: formState.thematique.trim(),
       format: formatTrimmed,
       title: formState.title.trim(),
       description: formState.description.trim(),
-      fullDescription: formState.fullDescription.trim() || undefined,
+      fullDescription: isHtmlBlockEmpty(formState.fullDescription) ? undefined : formState.fullDescription,
       time: buildGmtTimeLabel(formState.startTimeGmt, formState.endTimeGmt),
       location: formState.location.trim(),
       seats: formState.seats.trim() || undefined,
@@ -450,8 +479,8 @@ export default function EvenementsAdminPage() {
       eventVisibility: formState.eventVisibility || "public",
       objectifs: splitLines(formState.objectifsText),
       tags: computedTags,
-      intervenants: (existingEvent?.intervenants ?? []) as Intervenant[],
-      programme: existingEvent?.programme ?? [],
+      intervenants: formState.intervenants,
+      programme: formState.programme.filter((p) => p.time.trim() && p.title.trim()),
     };
 
     setIsSaving(true);
@@ -719,6 +748,28 @@ export default function EvenementsAdminPage() {
 
           <p className="text-xs text-gray-500">Les heures sont en GMT.</p>
 
+          <label className="block text-sm text-gray-700">
+            Date de fin (optionnel, pour un evenement sur plusieurs jours)
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                type="date"
+                value={formState.endDate}
+                min={formState.date}
+                onChange={(event) => setFormState((previous) => ({ ...previous, endDate: event.target.value }))}
+                className="h-10 rounded-lg border border-gray-200 px-3 text-sm"
+              />
+              {formState.endDate && (
+                <button
+                  type="button"
+                  onClick={() => setFormState((previous) => ({ ...previous, endDate: "" }))}
+                  className="text-xs font-semibold text-gray-500 hover:text-gray-700"
+                >
+                  Retirer
+                </button>
+              )}
+            </div>
+          </label>
+
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-2">
               <select
@@ -836,14 +887,10 @@ export default function EvenementsAdminPage() {
             className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm"
           />
 
-          <textarea
+          <RichTextEditor
             value={formState.fullDescription}
-            onChange={(event) =>
-              setFormState((previous) => ({ ...previous, fullDescription: event.target.value }))
-            }
+            onChange={(html) => setFormState((previous) => ({ ...previous, fullDescription: html }))}
             placeholder="Description detaillee (optionnel)"
-            rows={4}
-            className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm"
           />
 
           <textarea
@@ -855,6 +902,190 @@ export default function EvenementsAdminPage() {
             rows={3}
             className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm"
           />
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                Intervenants (optionnel)
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormState((previous) => ({
+                    ...previous,
+                    intervenants: [
+                      ...previous.intervenants,
+                      { name: "", role: "", initials: "", type: "Intervenant" as const, linkedin: "" },
+                    ],
+                  }))
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                <UserPlus size={13} />
+                Ajouter
+              </button>
+            </div>
+            {formState.intervenants.length === 0 ? (
+              <p className="text-xs text-gray-400">Aucun intervenant ajouté.</p>
+            ) : (
+              <div className="space-y-2">
+                {formState.intervenants.map((speaker, index) => (
+                  <div key={index} className="rounded-xl border border-gray-200 p-3 space-y-2">
+                    <div className="grid grid-cols-[1fr_80px] gap-2">
+                      <input
+                        type="text"
+                        value={speaker.name}
+                        onChange={(event) => {
+                          const updated = [...formState.intervenants];
+                          updated[index] = { ...updated[index], name: event.target.value };
+                          setFormState((previous) => ({ ...previous, intervenants: updated }));
+                        }}
+                        placeholder="Nom complet"
+                        className="h-9 rounded-lg border border-gray-200 px-2.5 text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={speaker.initials}
+                        onChange={(event) => {
+                          const updated = [...formState.intervenants];
+                          updated[index] = { ...updated[index], initials: event.target.value };
+                          setFormState((previous) => ({ ...previous, intervenants: updated }));
+                        }}
+                        placeholder="AS"
+                        maxLength={4}
+                        className="h-9 rounded-lg border border-gray-200 px-2.5 text-sm text-center"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={speaker.role}
+                      onChange={(event) => {
+                        const updated = [...formState.intervenants];
+                        updated[index] = { ...updated[index], role: event.target.value };
+                        setFormState((previous) => ({ ...previous, intervenants: updated }));
+                      }}
+                      placeholder="Rôle / Poste"
+                      className="h-9 w-full rounded-lg border border-gray-200 px-2.5 text-sm"
+                    />
+                    <div className="grid grid-cols-[auto_1fr_auto] gap-2">
+                      <select
+                        value={speaker.type ?? "Intervenant"}
+                        onChange={(event) => {
+                          const updated = [...formState.intervenants];
+                          updated[index] = { ...updated[index], type: event.target.value as Intervenant["type"] };
+                          setFormState((previous) => ({ ...previous, intervenants: updated }));
+                        }}
+                        className="h-9 rounded-lg border border-gray-200 px-2.5 text-sm"
+                      >
+                        <option value="Intervenant">Intervenant</option>
+                        <option value="Animateur">Animateur</option>
+                        <option value="Coordinateur">Coordinateur</option>
+                      </select>
+                      <input
+                        type="url"
+                        value={speaker.linkedin ?? ""}
+                        onChange={(event) => {
+                          const updated = [...formState.intervenants];
+                          updated[index] = { ...updated[index], linkedin: event.target.value };
+                          setFormState((previous) => ({ ...previous, intervenants: updated }));
+                        }}
+                        placeholder="LinkedIn (optionnel)"
+                        className="h-9 rounded-lg border border-gray-200 px-2.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = formState.intervenants.filter((_, i) => i !== index);
+                          setFormState((previous) => ({ ...previous, intervenants: updated }));
+                        }}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-100 text-red-500 hover:bg-red-50 shrink-0"
+                        aria-label="Supprimer cet intervenant"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                Programme (optionnel)
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormState((previous) => ({
+                    ...previous,
+                    programme: [...previous.programme, { time: "", title: "", description: "" }],
+                  }))
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                <Plus size={13} />
+                Ajouter étape
+              </button>
+            </div>
+            {formState.programme.length === 0 ? (
+              <p className="text-xs text-gray-400">Aucune étape de programme.</p>
+            ) : (
+              <div className="space-y-2">
+                {formState.programme.map((step, index) => (
+                  <div key={index} className="rounded-xl border border-gray-200 p-3 space-y-2">
+                    <div className="grid grid-cols-[100px_1fr_auto] gap-2">
+                      <input
+                        type="text"
+                        value={step.time}
+                        onChange={(event) => {
+                          const updated = [...formState.programme];
+                          updated[index] = { ...updated[index], time: event.target.value };
+                          setFormState((previous) => ({ ...previous, programme: updated }));
+                        }}
+                        placeholder="10:00"
+                        className="h-9 rounded-lg border border-gray-200 px-2.5 text-sm text-center"
+                      />
+                      <input
+                        type="text"
+                        value={step.title}
+                        onChange={(event) => {
+                          const updated = [...formState.programme];
+                          updated[index] = { ...updated[index], title: event.target.value };
+                          setFormState((previous) => ({ ...previous, programme: updated }));
+                        }}
+                        placeholder="Titre de l'étape"
+                        className="h-9 rounded-lg border border-gray-200 px-2.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = formState.programme.filter((_, i) => i !== index);
+                          setFormState((previous) => ({ ...previous, programme: updated }));
+                        }}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-100 text-red-500 hover:bg-red-50 shrink-0"
+                        aria-label="Supprimer cette étape"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={step.description}
+                      onChange={(event) => {
+                        const updated = [...formState.programme];
+                        updated[index] = { ...updated[index], description: event.target.value };
+                        setFormState((previous) => ({ ...previous, programme: updated }));
+                      }}
+                      placeholder="Description (optionnel)"
+                      className="h-9 w-full rounded-lg border border-gray-200 px-2.5 text-sm"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1">

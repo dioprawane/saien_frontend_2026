@@ -64,7 +64,7 @@ export default function AdminDashboardPage() {
           Vue d'ensemble operationnelle
         </h2>
         <p className="text-gray-500 text-sm">
-          Pilotage en temps reel des inscriptions, membres et evenements avec actions rapides.
+          Pilotage en temps reel des adhésions, membres et evenements avec actions rapides.
         </p>
       </div>
 
@@ -84,14 +84,14 @@ export default function AdminDashboardPage() {
           </div>
           <p className="text-sm text-gray-500">Demandes en attente</p>
           <p className="text-3xl font-bold text-gray-900 mt-1">{summary.pendingRegistrations}</p>
-          <p className="text-xs text-gray-400 mt-1">Inscriptions a traiter</p>
+          <p className="text-xs text-gray-400 mt-1">Adhésions à traiter</p>
         </article>
 
         <article className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
           <div className="w-10 h-10 rounded-full bg-green-100 text-green-700 flex items-center justify-center mb-3">
             <CheckCircle2 size={20} />
           </div>
-          <p className="text-sm text-gray-500">Inscriptions validees</p>
+          <p className="text-sm text-gray-500">Adhésions validées</p>
           <p className="text-3xl font-bold text-gray-900 mt-1">{summary.approvedRegistrations}</p>
           <p className="text-xs text-gray-400 mt-1">Depuis l'initialisation</p>
         </article>
@@ -110,7 +110,7 @@ export default function AdminDashboardPage() {
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-gray-100 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div>
-              <h3 className="text-lg font-bold text-[#0A2540]">Inscriptions recentes</h3>
+              <h3 className="text-lg font-bold text-[#0A2540]">Demandes d&apos;adhésion récentes</h3>
               <p className="text-xs text-gray-500 mt-1">Decisions rapides depuis le dashboard</p>
             </div>
             <Link
@@ -161,7 +161,7 @@ export default function AdminDashboardPage() {
             ))}
 
             {recentRegistrations.length === 0 && (
-              <p className="p-6 text-sm text-gray-500">Aucune inscription disponible.</p>
+              <p className="p-6 text-sm text-gray-500">Aucune demande d&apos;adhésion disponible.</p>
             )}
           </div>
         </div>
@@ -176,7 +176,7 @@ export default function AdminDashboardPage() {
               >
                 <span className="inline-flex items-center gap-2">
                   <UserPlus2 size={16} />
-                  Traiter les inscriptions
+                  Traiter les adhésions
                 </span>
                 <ArrowRight size={14} />
               </Link>

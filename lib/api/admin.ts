@@ -4,7 +4,7 @@ export type AdminRegistrationStatus = "pending" | "approved" | "rejected";
 export type AdminMemberType = "active" | "adherent" | "honor" | "benefactor";
 export type AdminRegistrationSource = "website" | "event" | "referral";
 export type AdminMemberStatus = "active" | "pending" | "expired" | "suspended";
-export type AdminRole = "member" | "admin" | "super-admin";
+export type AdminRole = "member" | "admin" | "super-admin" | "admin-event";
 
 export type AdminRegistration = {
   id: string;
@@ -55,6 +55,23 @@ export type AdminMember = {
   country?: string | null;
   expertise?: string | null;
   avatarUrl?: string | null;
+  networkSection?: AdminNetworkSection | null;
+  networkBadge?: string | null;
+  networkBio?: string | null;
+  networkOrder?: number | null;
+  featuredInNetwork?: boolean;
+};
+
+/** Section de la page publique « Réseau ». null = déduite automatiquement. */
+export type AdminNetworkSection = "BUREAU" | "HONOR" | "MEMBER";
+
+export type AdminMemberNetworkProfilePayload = {
+  networkSection: AdminNetworkSection | null;
+  title: string | null;
+  networkBadge: string | null;
+  networkBio: string | null;
+  networkOrder: number | null;
+  featuredInNetwork: boolean;
 };
 
 type RegistrationStatusUpdatePayload = {
@@ -112,6 +129,17 @@ export function updateAdminMemberRole(memberId: string, role: AdminRole) {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ role }),
+  });
+}
+
+export function updateAdminMemberNetworkProfile(
+  memberId: string,
+  payload: AdminMemberNetworkProfilePayload,
+) {
+  return apiRequest<AdminMember>(`/api/admin/members/${memberId}/network`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
   });
 }
 

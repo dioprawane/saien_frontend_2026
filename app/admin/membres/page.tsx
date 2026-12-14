@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Award,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -10,15 +11,19 @@ import {
   Search,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import {
   type AdminMember,
+  type AdminMemberNetworkProfilePayload,
+  type AdminNetworkSection,
   type AdminRole,
   type AdminMemberStatus as MemberStatus,
   type AdminMemberType as MemberType,
   createAdminMember,
   deleteAdminMember,
   getAdminMembers,
+  updateAdminMemberNetworkProfile,
   updateAdminMemberRole,
   updateAdminMemberStatus,
   updateAdminMemberType,
@@ -36,6 +41,7 @@ const roleLabel: Record<AdminRole, string> = {
   member: "Membre",
   admin: "Admin",
   "super-admin": "Super Admin",
+  "admin-event": "Admin Evenements",
 };
 
 const statusLabel: Record<MemberStatus, string> = {
@@ -43,6 +49,12 @@ const statusLabel: Record<MemberStatus, string> = {
   pending: "En cours",
   expired: "Expire",
   suspended: "Suspendu",
+};
+
+const networkSectionLabel: Record<AdminNetworkSection, string> = {
+  BUREAU: "Bureau",
+  HONOR: "Membres d'honneur",
+  MEMBER: "Membres",
 };
 
 const STATUS_ACTIONS: Array<{ value: MemberStatus; label: string }> = [
@@ -58,6 +70,9 @@ const getStatusBadgeClass = (status: MemberStatus) => {
   if (status === "expired") return "bg-slate-100 text-slate-700";
   return "bg-rose-100 text-rose-700";
 };
+
+const formatMemberLocation = (member: AdminMember) =>
+  [member.city, member.country].filter(Boolean).join(", ") || "—";
 
 const formatDate = (isoDate: string) =>
   new Intl.DateTimeFormat("fr-FR", {
@@ -83,6 +98,7 @@ export default function MembresAdminPage() {
   const [roleFilter, setRoleFilter] = useState<"all" | AdminRole>("all");
   const [page, setPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(DEFAULT_ITEMS_PER_PAGE);
+  const [networkEditMember, setNetworkEditMember] = useState<AdminMember | null>(null);
   const [newMember, setNewMember] = useState({
     fullName: "",
     email: "",
@@ -123,7 +139,9 @@ export default function MembresAdminPage() {
         return (
           member.fullName.toLowerCase().includes(normalizedSearch) ||
           member.email.toLowerCase().includes(normalizedSearch) ||
-          member.city.toLowerCase().includes(normalizedSearch)
+          (member.city ?? "").toLowerCase().includes(normalizedSearch) ||
+          (member.country ?? "").toLowerCase().includes(normalizedSearch) ||
+          (member.phone ?? "").toLowerCase().includes(normalizedSearch)
         );
       })
       .sort((left, right) => left.fullName.localeCompare(right.fullName));
@@ -238,6 +256,24 @@ export default function MembresAdminPage() {
     }
   };
 
+  const handleSaveNetworkProfile = async (
+    memberId: string,
+    payload: AdminMemberNetworkProfilePayload,
+  ): Promise<string | null> => {
+    setIsMutating(true);
+
+    try {
+      const updated = await updateAdminMemberNetworkProfile(memberId, payload);
+      replaceMember(updated);
+      setNetworkEditMember(null);
+      return null;
+    } catch (error) {
+      return getApiErrorMessage(error, "Impossible de mettre à jour le profil réseau du membre.");
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
   const handleDeleteMember = async (memberId: string) => {
     setIsMutating(true);
     setRequestError(null);
@@ -321,6 +357,7 @@ export default function MembresAdminPage() {
           >
             <option value="member">Membre</option>
             <option value="admin">Admin</option>
+            <option value="admin-event">Admin Evenements</option>
             <option value="super-admin">Super Admin</option>
           </select>
           <button
@@ -401,6 +438,7 @@ export default function MembresAdminPage() {
               <option value="all">Tous roles</option>
               <option value="member">Membre</option>
               <option value="admin">Admin</option>
+              <option value="admin-event">Admin Evenements</option>
               <option value="super-admin">Super Admin</option>
             </select>
           </div>
@@ -427,6 +465,7 @@ export default function MembresAdminPage() {
               onRoleChange={(role) => {
                 void handleChangeMemberRole(member.id, role);
               }}
+              onEditNetwork={() => setNetworkEditMember(member)}
               onDelete={() => {
                 void handleDeleteMember(member.id);
               }}
@@ -448,7 +487,7 @@ export default function MembresAdminPage() {
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Statut</th>
                 <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3">Ville</th>
+                <th className="px-4 py-3">Ville / Pays</th>
                 <th className="px-4 py-3">Adhesion</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
@@ -476,6 +515,7 @@ export default function MembresAdminPage() {
                   onRoleChange={(role) => {
                     void handleChangeMemberRole(member.id, role);
                   }}
+                  onEditNetwork={() => setNetworkEditMember(member)}
                   onDelete={() => {
                     void handleDeleteMember(member.id);
                   }}
@@ -544,6 +584,224 @@ export default function MembresAdminPage() {
           </div>
         </div>
       </section>
+
+      {networkEditMember && (
+        <NetworkProfileDialog
+          key={networkEditMember.id}
+          member={networkEditMember}
+          isSaving={isMutating}
+          onClose={() => setNetworkEditMember(null)}
+          onSave={(payload) => handleSaveNetworkProfile(networkEditMember.id, payload)}
+        />
+      )}
+    </div>
+  );
+}
+
+function NetworkBadges({ member }: { member: AdminMember }) {
+  if (!member.networkSection && !member.networkBadge && !member.title) return null;
+
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1">
+      {member.networkSection && (
+        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+          {networkSectionLabel[member.networkSection]}
+        </span>
+      )}
+      {member.networkBadge && (
+        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+          {member.networkBadge}
+        </span>
+      )}
+      {member.title && <span className="text-[11px] text-gray-500">{member.title}</span>}
+    </div>
+  );
+}
+
+function NetworkProfileDialog({
+  member,
+  isSaving,
+  onClose,
+  onSave,
+}: {
+  member: AdminMember;
+  isSaving: boolean;
+  onClose: () => void;
+  onSave: (payload: AdminMemberNetworkProfilePayload) => Promise<string | null>;
+}) {
+  const [form, setForm] = useState({
+    networkSection: (member.networkSection ?? "") as AdminNetworkSection | "",
+    title: member.title ?? "",
+    networkBadge: member.networkBadge ?? "",
+    networkBio: member.networkBio ?? "",
+    networkOrder: member.networkOrder != null ? String(member.networkOrder) : "",
+    featuredInNetwork: Boolean(member.featuredInNetwork),
+  });
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const update = <K extends keyof typeof form>(field: K, value: (typeof form)[K]) =>
+    setForm((previous) => ({ ...previous, [field]: value }));
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+
+    const order = form.networkOrder.trim();
+    if (order && !/^-?\d+$/.test(order)) {
+      setError("L'ordre d'affichage doit être un nombre entier.");
+      return;
+    }
+
+    const message = await onSave({
+      networkSection: form.networkSection || null,
+      title: form.title.trim() || null,
+      networkBadge: form.networkBadge.trim() || null,
+      networkBio: form.networkBio.trim() || null,
+      networkOrder: order ? Number(order) : null,
+      featuredInNetwork: form.featuredInNetwork,
+    });
+    if (message) setError(message);
+  };
+
+  const fieldClass = "mt-1 h-10 w-full rounded-lg border border-gray-200 px-3 text-sm";
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <form
+        onSubmit={(event) => {
+          void handleSubmit(event);
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="network-profile-title"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl space-y-4"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="network-profile-title" className="text-lg font-bold text-[#0A2540]">
+              Profil réseau
+            </h2>
+            <p className="text-sm text-gray-500">
+              {member.fullName} — affiché sur la page publique « Réseau »
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <label className="block text-sm font-medium text-gray-700">
+          Section
+          <select
+            value={form.networkSection}
+            onChange={(event) => update("networkSection", event.target.value as AdminNetworkSection | "")}
+            className={fieldClass}
+          >
+            <option value="">Automatique (selon type et rôle)</option>
+            <option value="BUREAU">{networkSectionLabel.BUREAU}</option>
+            <option value="HONOR">{networkSectionLabel.HONOR}</option>
+            <option value="MEMBER">{networkSectionLabel.MEMBER}</option>
+          </select>
+        </label>
+
+        <label className="block text-sm font-medium text-gray-700">
+          Fonction / commission
+          <input
+            type="text"
+            maxLength={160}
+            value={form.title}
+            onChange={(event) => update("title", event.target.value)}
+            placeholder="Ex. Président, Trésorière, Responsable commission Communication"
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="block text-sm font-medium text-gray-700">
+          Badge
+          <input
+            type="text"
+            maxLength={60}
+            value={form.networkBadge}
+            onChange={(event) => update("networkBadge", event.target.value)}
+            placeholder="Ex. Fondateur, Bureau, Commission Tech"
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="block text-sm font-medium text-gray-700">
+          Bio affichée
+          <textarea
+            maxLength={1200}
+            rows={4}
+            value={form.networkBio}
+            onChange={(event) => update("networkBio", event.target.value)}
+            className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+          />
+        </label>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-gray-700">
+            Ordre d&apos;affichage
+            <input
+              type="number"
+              step={1}
+              value={form.networkOrder}
+              onChange={(event) => update("networkOrder", event.target.value)}
+              placeholder="1 = en premier"
+              className={fieldClass}
+            />
+          </label>
+
+          <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-gray-700">
+            <input
+              type="checkbox"
+              checked={form.featuredInNetwork}
+              onChange={(event) => update("featuredInNetwork", event.target.checked)}
+              className="h-4 w-4 rounded border-gray-300"
+            />
+            Mis en avant
+          </label>
+        </div>
+
+        {error && (
+          <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>
+        )}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 rounded-lg border border-gray-200 px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            Annuler
+          </button>
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="h-10 rounded-lg bg-[#0A2540] px-4 text-sm font-semibold text-white hover:bg-[#12385a] disabled:opacity-60"
+          >
+            {isSaving ? "Enregistrement..." : "Enregistrer"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -554,6 +812,7 @@ function MemberCard({
   onStatusChange,
   onTypeChange,
   onRoleChange,
+  onEditNetwork,
   onDelete,
 }: {
   member: AdminMember;
@@ -561,6 +820,7 @@ function MemberCard({
   onStatusChange: (status: MemberStatus) => void;
   onTypeChange: (type: MemberType) => void;
   onRoleChange: (role: AdminRole) => void;
+  onEditNetwork: () => void;
   onDelete: () => void;
 }) {
   return (
@@ -569,12 +829,19 @@ function MemberCard({
         <div className="min-w-0">
           <p className="font-semibold text-gray-900">{member.fullName}</p>
           <p className="truncate text-sm text-gray-600">{member.email}</p>
+          {member.phone && (
+            <a href={`tel:${member.phone.replace(/\s+/g, "")}`} className="text-sm font-medium text-[#16A34A]">
+              {member.phone}
+            </a>
+          )}
+          <NetworkBadges member={member} />
         </div>
 
         <MemberActionsMenu
           member={member}
           supportsExtendedStatuses={supportsExtendedStatuses}
           onStatusChange={onStatusChange}
+          onEditNetwork={onEditNetwork}
           onDelete={onDelete}
         />
       </div>
@@ -604,6 +871,7 @@ function MemberCard({
           >
             <option value="member">{roleLabel.member}</option>
             <option value="admin">{roleLabel.admin}</option>
+            <option value="admin-event">{roleLabel["admin-event"]}</option>
             <option value="super-admin">{roleLabel["super-admin"]}</option>
           </select>
         </label>
@@ -622,8 +890,8 @@ function MemberCard({
         </div>
 
         <div className="rounded-lg bg-gray-50 p-2">
-          <p className="text-[11px] uppercase tracking-wide text-gray-400">Ville</p>
-          <p className="mt-1 font-medium text-gray-700">{member.city}</p>
+          <p className="text-[11px] uppercase tracking-wide text-gray-400">Ville / Pays</p>
+          <p className="mt-1 font-medium text-gray-700">{formatMemberLocation(member)}</p>
         </div>
       </div>
 
@@ -638,6 +906,7 @@ function MemberRow({
   onStatusChange,
   onTypeChange,
   onRoleChange,
+  onEditNetwork,
   onDelete,
 }: {
   member: AdminMember;
@@ -645,6 +914,7 @@ function MemberRow({
   onStatusChange: (status: MemberStatus) => void;
   onTypeChange: (type: MemberType) => void;
   onRoleChange: (role: AdminRole) => void;
+  onEditNetwork: () => void;
   onDelete: () => void;
 }) {
   return (
@@ -652,6 +922,8 @@ function MemberRow({
       <td className="px-4 py-4">
         <p className="font-semibold text-gray-900">{member.fullName}</p>
         <p className="text-xs text-gray-500">{member.email}</p>
+        {member.phone && <p className="text-xs text-gray-500">{member.phone}</p>}
+        <NetworkBadges member={member} />
       </td>
       <td className="px-4 py-4">
         <select
@@ -685,16 +957,18 @@ function MemberRow({
         >
           <option value="member">{roleLabel.member}</option>
           <option value="admin">{roleLabel.admin}</option>
+          <option value="admin-event">{roleLabel["admin-event"]}</option>
           <option value="super-admin">{roleLabel["super-admin"]}</option>
         </select>
       </td>
-      <td className="px-4 py-4 text-sm text-gray-600">{member.city}</td>
+      <td className="px-4 py-4 text-sm text-gray-600">{formatMemberLocation(member)}</td>
       <td className="px-4 py-4 text-sm text-gray-500">{formatDate(member.joinedAt)}</td>
       <td className="px-4 py-4 text-right">
         <MemberActionsMenu
           member={member}
           supportsExtendedStatuses={supportsExtendedStatuses}
           onStatusChange={onStatusChange}
+          onEditNetwork={onEditNetwork}
           onDelete={onDelete}
         />
       </td>
@@ -706,11 +980,13 @@ function MemberActionsMenu({
   member,
   supportsExtendedStatuses,
   onStatusChange,
+  onEditNetwork,
   onDelete,
 }: {
   member: AdminMember;
   supportsExtendedStatuses: boolean;
   onStatusChange: (status: MemberStatus) => void;
+  onEditNetwork: () => void;
   onDelete: () => void;
 }) {
   const closeMenu = (target: EventTarget | null) => {
@@ -755,6 +1031,20 @@ function MemberActionsMenu({
             );
           })()
         ))}
+
+        <div className="my-1 h-px bg-gray-100" />
+
+        <button
+          type="button"
+          onClick={(event) => {
+            onEditNetwork();
+            closeMenu(event.currentTarget);
+          }}
+          className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+        >
+          <Award size={13} />
+          Profil réseau
+        </button>
 
         <div className="my-1 h-px bg-gray-100" />
 

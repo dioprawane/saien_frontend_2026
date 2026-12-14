@@ -10,10 +10,10 @@ export default function JoinCTASection() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="relative overflow-hidden rounded-[18px] shadow-[0_26px_50px_-26px_rgba(15,23,42,0.7)]">
           <Image
-            src="/event-2.png"
-            alt="Membres SAIEN en collaboration"
-            width={1600}
-            height={860}
+            src="/rejoindre-le-noeud.webp"
+            alt="Membres SAIEN en collaboration autour d'un projet IA"
+            width={1536}
+            height={1024}
             className="h-[420px] w-full object-cover sm:h-[500px] lg:h-[560px]"
             priority={false}
           />

@@ -3,23 +3,43 @@
 import { useState, FormEvent } from "react";
 import {
   ArrowRight,
-  Github,
+  Facebook,
+  Instagram,
   Linkedin,
   Mail,
   MapPin,
-  Microchip,
+  Phone,
   Send,
   Twitter,
+  Youtube,
 } from "lucide-react";
+import { sendContactMessage, ContactSubject } from "@/lib/api/contact";
 
 const SUBJECTS = ["Adhésion", "Partenariat", "Presse", "Autre"] as const;
 
 export default function ContactPage() {
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent) => {
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [subject, setSubject] = useState<ContactSubject | "">("");
+  const [message, setMessage] = useState("");
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    if (!subject) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await sendContactMessage({ fullName, email, subject, message });
+      setSubmitted(true);
+    } catch {
+      setError("Une erreur est survenue. Veuillez réessayer ou nous contacter directement par email.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -67,12 +87,23 @@ export default function ContactPage() {
 
                   <div className="flex items-start gap-3.5">
                     <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#0e6f5c]/20 bg-[#0e6f5c]/10 text-[#0e6f5c] shrink-0">
+                      <Phone className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="text-xs text-slate-400 font-semibold uppercase tracking-[0.12em]">Téléphone</p>
+                      <a href="tel:+33759733545" className="text-sm font-semibold text-[#0a2e4a] hover:text-[#0e6f5c] transition-colors">
+                        +33 7 59 73 35 45
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3.5">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#0e6f5c]/20 bg-[#0e6f5c]/10 text-[#0e6f5c] shrink-0">
                       <MapPin className="w-5 h-5" aria-hidden="true" />
                     </span>
                     <div>
                       <p className="text-xs text-slate-400 font-semibold uppercase tracking-[0.12em]">Siège social</p>
-                      <p className="text-sm font-semibold text-[#0a2e4a]">Paris, France</p>
-                      <p className="text-xs text-slate-400">Réseau international</p>
+                      <p className="text-sm font-semibold text-[#0a2e4a]">06000 Nice, FRANCE</p>
                     </div>
                   </div>
                 </div>
@@ -81,9 +112,11 @@ export default function ContactPage() {
                   <p className="text-xs text-slate-400 font-semibold uppercase tracking-[0.12em] mb-3">Nos réseaux</p>
                   <div className="flex gap-2.5">
                     {[
-                      { icon: Linkedin, href: "https://linkedin.com", label: "LinkedIn" },
-                      { icon: Twitter, href: "https://twitter.com", label: "Twitter / X" },
-                      { icon: Github, href: "https://github.com", label: "GitHub" },
+                      { icon: Linkedin, href: "https://www.linkedin.com/company/saien-ai/", label: "LinkedIn" },
+                      { icon: Instagram, href: "https://www.instagram.com/saien_officiel?igsh=MWx6Y2JsZjNldDZybg%3D%3D&utm_source=qr", label: "Instagram" },
+                      { icon: Facebook, href: "https://www.facebook.com/share/1D4QBYZ9cc/?mibextid=wwXIfr", label: "Facebook" },
+                      { icon: Youtube, href: "https://www.youtube.com/@Saien-b8r", label: "YouTube" },
+                      { icon: Twitter, href: "#", label: "Twitter / X" },
                     ].map(({ icon: Icon, href, label }) => (
                       <a
                         key={label}
@@ -102,7 +135,7 @@ export default function ContactPage() {
 
               <article className="relative rounded-2xl border border-slate-200 bg-white min-h-[145px] overflow-hidden">
                 <div className="absolute top-3 left-3 inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-400">
-                  <Microchip className="w-4 h-4" aria-hidden="true" />
+                  <Send className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div className="h-full w-full flex items-center justify-center">
                   <span className="inline-flex h-8 w-8 rounded-full bg-[#0e6f5c]/18" aria-hidden="true" />
@@ -127,7 +160,9 @@ export default function ContactPage() {
                       Nom complet
                       <input
                         type="text"
-                        placeholder="Jean Dupont"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Prénom NOM"
                         required
                         className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
                       />
@@ -137,7 +172,9 @@ export default function ContactPage() {
                       Adresse email
                       <input
                         type="email"
-                        placeholder="jean@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="libelle@example.com"
                         required
                         className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
                       />
@@ -148,15 +185,16 @@ export default function ContactPage() {
                     Sujet
                     <select
                       required
-                      defaultValue=""
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value as ContactSubject)}
                       className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
                     >
                       <option value="" disabled>
                         Sélectionnez un sujet
                       </option>
-                      {SUBJECTS.map((subject) => (
-                        <option key={subject} value={subject}>
-                          {subject}
+                      {SUBJECTS.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
                         </option>
                       ))}
                     </select>
@@ -166,18 +204,27 @@ export default function ContactPage() {
                     Votre message
                     <textarea
                       rows={6}
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
                       placeholder="Comment pouvons-nous vous aider ?"
                       required
                       className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 resize-none"
                     />
                   </label>
 
+                  {error && (
+                    <p className="text-sm text-red-600 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                      {error}
+                    </p>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#0e6f5c] hover:bg-[#0c5f50] px-4 py-3 text-sm font-semibold text-white transition-colors"
+                    disabled={loading}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#0e6f5c] hover:bg-[#0c5f50] disabled:opacity-60 px-4 py-3 text-sm font-semibold text-white transition-colors"
                   >
-                    Envoyer le message
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    {loading ? "Envoi en cours…" : "Envoyer le message"}
+                    {!loading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
                   </button>
 
                   <p className="text-center text-xs text-slate-400">
