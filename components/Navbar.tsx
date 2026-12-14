@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { label: "Réseau", href: "/reseau" },
   { label: "Actualités", href: "/actualites" },
   { label: "Événements", href: "/evenements" },
+  // { label: "SAIEN Summit", href: "/summit" },
 ];
 
 export default function Navbar() {

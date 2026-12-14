@@ -3,28 +3,39 @@ import { Check } from "lucide-react";
 const PLANS = [
   {
     name: "Membre Actif",
-    subtitle: "Pour les professionnels et chercheurs.",
-    price: "10",
+    subtitle: "Implication effective et travail bénévole.",
+    price: "Carte facultative",
     features: [
-      "Accès complet à l'annuaire",
-      "Participation aux groupes de travail",
-      "Droit de vote aux AG",
-      "Accès aux webinaires exclusifs",
+      "Participation aux activités, projets et instances de décision",
+      "Droit de vote en Assemblée Générale",
+      "Éligible aux postes du Bureau",
+      "Carte privilèges en option : 10 € (diaspora) / 1 000 CFA (Sénégal)",
     ],
-    cta: "Sélectionner Actif",
+    cta: "Devenir membre actif",
+    featured: false,
+  },
+  {
+    name: "Membre Adhérent",
+    subtitle: "Soutien par la présence ou l'intérêt.",
+    price: "Gratuit",
+    features: [
+      "Adhésion de base sans carte obligatoire",
+      "Droit de vote selon l'ancienneté fixée par l'AG",
+      "Carte privilèges ou contribution volontaire en option",
+    ],
+    cta: "Devenir membre adhérent",
     featured: false,
   },
   {
     name: "Membre Bienfaiteur",
-    subtitle: "Pour soutenir activement l'ONG.",
+    subtitle: "Soutien financier exceptionnel.",
     price: "Libre",
     features: [
-      "Tous les avantages Actif",
-      "Mention sur la page des partenaires",
-      "Invitations VIP aux événements",
-      "Rapport d'impact annuel détaillé",
+      "Droit d'entrée et/ou soutien libre",
+      "Invitation possible aux réunions",
+      "Sans droit de vote, sauf décision du CA",
     ],
-    cta: "Devenir Bienfaiteur",
+    cta: "Devenir bienfaiteur",
     featured: true,
   },
 ];
@@ -46,7 +57,7 @@ export default function TarifsSection() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
           {PLANS.map((plan) => (
             <div
               key={plan.name}
@@ -83,18 +94,11 @@ export default function TarifsSection() {
 
               <div className="flex items-end gap-1">
                 <span
-                  className={`text-4xl font-extrabold ${
+                  className={`text-2xl font-extrabold ${
                     plan.featured ? "text-white" : "text-slate-900"
                   }`}
                 >
-                  {plan.price}€
-                </span>
-                <span
-                  className={`text-sm mb-1 ${
-                    plan.featured ? "text-slate-300" : "text-slate-400"
-                  }`}
-                >
-                  / an
+                  {plan.price}
                 </span>
               </div>
 

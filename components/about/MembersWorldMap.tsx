@@ -7,6 +7,7 @@ import {
   CircleMarker,
   GeoJSON,
   MapContainer,
+  Pane,
   Polyline,
   Popup,
   Tooltip,
@@ -68,18 +69,24 @@ export default function MembersWorldMap({ locations }: MembersWorldMapProps) {
         domaine public). Aucune dépendance à un fournisseur de tuiles tiers : la carte ne peut
         plus disparaître si un service change ses conditions (ex. CARTO qui exige une clé API).
       */}
-      {countries && (
-        <GeoJSON
-          data={countries}
-          interactive={false}
-          style={{
-            color: "#cbd5e1",
-            weight: 0.6,
-            fillColor: "#f1f5f9",
-            fillOpacity: 1,
-          }}
-        />
-      )}
+      {/*
+        Pane dédié sous l'overlayPane (z-index 400) : le GeoJSON étant chargé après les
+        marqueurs, il serait sinon dessiné par-dessus les points et les lignes.
+      */}
+      <Pane name="basemap" style={{ zIndex: 250 }}>
+        {countries && (
+          <GeoJSON
+            data={countries}
+            interactive={false}
+            style={{
+              color: "#cbd5e1",
+              weight: 0.6,
+              fillColor: "#f1f5f9",
+              fillOpacity: 1,
+            }}
+          />
+        )}
+      </Pane>
 
       {primaryHub &&
         locations
