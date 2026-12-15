@@ -12,7 +12,9 @@ type AnnuaireSectionProps = {
 const DEFAULT_AVATAR_URL = "/members/avatar-1.png";
 
 function memberLocation(member: ShowcaseNetworkMember) {
-  const city = member.city?.trim();
+  const rawCity = member.city?.trim();
+  // « Non renseignée » est une valeur par défaut historique côté API.
+  const city = rawCity && rawCity.toLowerCase() !== "non renseignée" ? rawCity : undefined;
   const country = member.country?.trim();
   if (city && country) {
     return `${city}, ${country}`;

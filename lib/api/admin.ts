@@ -60,6 +60,7 @@ export type AdminMember = {
   networkBio?: string | null;
   networkOrder?: number | null;
   featuredInNetwork?: boolean;
+  linkedinUrl?: string | null;
 };
 
 /** Section de la page publique « Réseau ». null = déduite automatiquement. */
@@ -72,6 +73,16 @@ export type AdminMemberNetworkProfilePayload = {
   networkBio: string | null;
   networkOrder: number | null;
   featuredInNetwork: boolean;
+};
+
+/** Édition complète réservée au super admin. */
+export type AdminMemberProfilePayload = AdminMemberNetworkProfilePayload & {
+  fullName: string;
+  phone: string | null;
+  city: string | null;
+  country: string | null;
+  expertise: string | null;
+  linkedinUrl: string | null;
 };
 
 type RegistrationStatusUpdatePayload = {
@@ -137,6 +148,14 @@ export function updateAdminMemberNetworkProfile(
   payload: AdminMemberNetworkProfilePayload,
 ) {
   return apiRequest<AdminMember>(`/api/admin/members/${memberId}/network`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminMemberProfile(memberId: string, payload: AdminMemberProfilePayload) {
+  return apiRequest<AdminMember>(`/api/admin/members/${memberId}/profile`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),

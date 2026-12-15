@@ -16,6 +16,7 @@ import {
 import {
   type AdminMember,
   type AdminMemberNetworkProfilePayload,
+  type AdminMemberProfilePayload,
   type AdminNetworkSection,
   type AdminRole,
   type AdminMemberStatus as MemberStatus,
@@ -24,11 +25,14 @@ import {
   deleteAdminMember,
   getAdminMembers,
   updateAdminMemberNetworkProfile,
+  updateAdminMemberProfile,
   updateAdminMemberRole,
   updateAdminMemberStatus,
   updateAdminMemberType,
 } from "@/lib/api/admin";
 import { getApiErrorMessage } from "@/lib/api/errors";
+import { useUserSession } from "@/components/auth/UserSessionContext";
+import CountryCityFields from "@/components/forms/CountryCityFields";
 
 const typeLabel: Record<MemberType, string> = {
   active: "Actif",
@@ -99,6 +103,8 @@ export default function MembresAdminPage() {
   const [page, setPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(DEFAULT_ITEMS_PER_PAGE);
   const [networkEditMember, setNetworkEditMember] = useState<AdminMember | null>(null);
+  const { session } = useUserSession();
+  const isSuperAdmin = session?.role === "super-admin";
   const [newMember, setNewMember] = useState({
     fullName: "",
     email: "",
@@ -258,17 +264,20 @@ export default function MembresAdminPage() {
 
   const handleSaveNetworkProfile = async (
     memberId: string,
-    payload: AdminMemberNetworkProfilePayload,
+    payload: AdminMemberNetworkProfilePayload | AdminMemberProfilePayload,
   ): Promise<string | null> => {
     setIsMutating(true);
 
     try {
-      const updated = await updateAdminMemberNetworkProfile(memberId, payload);
+      const updated =
+        "fullName" in payload
+          ? await updateAdminMemberProfile(memberId, payload)
+          : await updateAdminMemberNetworkProfile(memberId, payload);
       replaceMember(updated);
       setNetworkEditMember(null);
       return null;
     } catch (error) {
-      return getApiErrorMessage(error, "Impossible de mettre à jour le profil réseau du membre.");
+      return getApiErrorMessage(error, "Impossible de mettre à jour le profil du membre.");
     } finally {
       setIsMutating(false);
     }
@@ -589,6 +598,7 @@ export default function MembresAdminPage() {
         <NetworkProfileDialog
           key={networkEditMember.id}
           member={networkEditMember}
+          canEditIdentity={isSuperAdmin}
           isSaving={isMutating}
           onClose={() => setNetworkEditMember(null)}
           onSave={(payload) => handleSaveNetworkProfile(networkEditMember.id, payload)}
@@ -620,16 +630,24 @@ function NetworkBadges({ member }: { member: AdminMember }) {
 
 function NetworkProfileDialog({
   member,
+  canEditIdentity,
   isSaving,
   onClose,
   onSave,
 }: {
   member: AdminMember;
+  canEditIdentity: boolean;
   isSaving: boolean;
   onClose: () => void;
-  onSave: (payload: AdminMemberNetworkProfilePayload) => Promise<string | null>;
+  onSave: (payload: AdminMemberNetworkProfilePayload | AdminMemberProfilePayload) => Promise<string | null>;
 }) {
   const [form, setForm] = useState({
+    fullName: member.fullName ?? "",
+    phone: member.phone ?? "",
+    city: member.city ?? "",
+    country: member.country ?? "",
+    expertise: member.expertise ?? "",
+    linkedinUrl: member.linkedinUrl ?? "",
     networkSection: (member.networkSection ?? "") as AdminNetworkSection | "",
     title: member.title ?? "",
     networkBadge: member.networkBadge ?? "",
@@ -660,13 +678,40 @@ function NetworkProfileDialog({
       return;
     }
 
-    const message = await onSave({
+    const networkPayload: AdminMemberNetworkProfilePayload = {
       networkSection: form.networkSection || null,
       title: form.title.trim() || null,
       networkBadge: form.networkBadge.trim() || null,
       networkBio: form.networkBio.trim() || null,
       networkOrder: order ? Number(order) : null,
       featuredInNetwork: form.featuredInNetwork,
+    };
+
+    if (!canEditIdentity) {
+      const message = await onSave(networkPayload);
+      if (message) setError(message);
+      return;
+    }
+
+    if (!form.fullName.trim()) {
+      setError("Le nom complet est obligatoire.");
+      return;
+    }
+
+    const linkedinUrl = form.linkedinUrl.trim();
+    if (linkedinUrl && !/^https?:\/\//i.test(linkedinUrl)) {
+      setError("L'URL LinkedIn doit commencer par http:// ou https://.");
+      return;
+    }
+
+    const message = await onSave({
+      ...networkPayload,
+      fullName: form.fullName.trim(),
+      phone: form.phone.trim() || null,
+      city: form.city.trim() || null,
+      country: form.country.trim() || null,
+      expertise: form.expertise.trim() || null,
+      linkedinUrl: linkedinUrl || null,
     });
     if (message) setError(message);
   };
@@ -692,10 +737,10 @@ function NetworkProfileDialog({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="network-profile-title" className="text-lg font-bold text-[#0A2540]">
-              Profil réseau
+              {canEditIdentity ? "Modifier le membre" : "Profil réseau"}
             </h2>
             <p className="text-sm text-gray-500">
-              {member.fullName} — affiché sur la page publique « Réseau »
+              {member.fullName} — {member.email}
             </p>
           </div>
           <button
@@ -707,6 +752,76 @@ function NetworkProfileDialog({
             <X size={16} />
           </button>
         </div>
+
+        {canEditIdentity && (
+          <fieldset className="space-y-4 rounded-lg border border-gray-100 p-3">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+              Informations personnelles
+            </legend>
+
+            <label className="block text-sm font-medium text-gray-700">
+              Nom complet
+              <input
+                type="text"
+                maxLength={220}
+                required
+                value={form.fullName}
+                onChange={(event) => update("fullName", event.target.value)}
+                className={fieldClass}
+              />
+            </label>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-gray-700">
+                Téléphone
+                <input
+                  type="tel"
+                  maxLength={80}
+                  value={form.phone}
+                  onChange={(event) => update("phone", event.target.value)}
+                  placeholder="+221 ..."
+                  className={fieldClass}
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-gray-700">
+                Domaine d&apos;expertise
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={form.expertise}
+                  onChange={(event) => update("expertise", event.target.value)}
+                  placeholder="IA, Data, Cybersécurité..."
+                  className={fieldClass}
+                />
+              </label>
+
+              <CountryCityFields
+                country={form.country}
+                city={form.city}
+                onCountryChange={(country) => update("country", country)}
+                onCityChange={(city) => update("city", city)}
+                labelClassName="text-gray-700"
+              />
+            </div>
+
+            <label className="block text-sm font-medium text-gray-700">
+              URL LinkedIn
+              <input
+                type="url"
+                maxLength={300}
+                value={form.linkedinUrl}
+                onChange={(event) => update("linkedinUrl", event.target.value)}
+                placeholder="https://www.linkedin.com/in/..."
+                className={fieldClass}
+              />
+            </label>
+          </fieldset>
+        )}
+
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+          Profil réseau (page publique « Réseau »)
+        </p>
 
         <label className="block text-sm font-medium text-gray-700">
           Section
@@ -723,7 +838,7 @@ function NetworkProfileDialog({
         </label>
 
         <label className="block text-sm font-medium text-gray-700">
-          Fonction / commission
+          Poste au bureau / fonction
           <input
             type="text"
             maxLength={160}
@@ -1043,7 +1158,7 @@ function MemberActionsMenu({
           className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
         >
           <Award size={13} />
-          Profil réseau
+          Modifier le profil
         </button>
 
         <div className="my-1 h-px bg-gray-100" />
